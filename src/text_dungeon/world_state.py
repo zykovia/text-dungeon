@@ -48,5 +48,6 @@ class World:
                 player_class=player_class,
                 upgrade_slot=upgrade_slot,
                 upgrade_tier=upgrade_tier,
+                dungeon_level=level,
             )
         return self.levels[level]

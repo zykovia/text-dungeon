@@ -7,7 +7,7 @@ from .items import (
     ItemTemplate,
     item_template_for,
 )
-from .monsters import MONSTER_TEMPLATES, MonsterTemplate
+from .monsters import MONSTER_TEMPLATES, MonsterTemplate, monster_templates_for_level
 from .rooms import ROOM_TEMPLATES, RoomTemplate
 from .skills import SKILL_TEMPLATES, SkillTemplate, skill_template_for
 from .worlds import WORLD_TEMPLATES, WorldTemplate, world_template_for
@@ -32,6 +32,7 @@ __all__ = [
     "WORLD_TEMPLATES",
     "WorldTemplate",
     "item_template_for",
+    "monster_templates_for_level",
     "skill_template_for",
     "world_template_for",
 ]
