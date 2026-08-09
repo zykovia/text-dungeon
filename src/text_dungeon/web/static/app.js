@@ -35,6 +35,12 @@ const sidebar = document.getElementById("sidebar");
 const sidebarBackdrop = document.getElementById("sidebar-backdrop");
 const sidebarToggle = document.getElementById("sidebar-toggle");
 
+const mapPanel = document.getElementById("map-panel");
+const mapStrip = document.getElementById("map-strip");
+const mapBackdrop = document.getElementById("map-backdrop");
+const mapClose = document.getElementById("map-close");
+const equipmentPanel = document.getElementById("equipment-panel");
+
 const TILE_SIZE = 16;
 const TILE_SCALE = 2;
 
@@ -445,6 +451,47 @@ sidebarToggle.addEventListener("click", () => {
     openSidebar();
   }
 });
+
+// Below 900px the map moves out of the stats drawer into an always-visible
+// strip under the title bar (see #map-strip in style.css); above it, it moves
+// back into the sidebar. A single canvas is reparented rather than duplicated
+// so there's only ever one rendering context to keep in sync.
+const mobileMapQuery = window.matchMedia("(max-width: 900px)");
+
+function placeMapPanel(isMobile) {
+  if (isMobile) {
+    mapStrip.appendChild(mapPanel);
+  } else {
+    mapPanel.classList.remove("expanded");
+    mapBackdrop.classList.remove("open");
+    sidebar.insertBefore(mapPanel, equipmentPanel);
+  }
+  renderMap(lastRoomsRendered, lastWallsRendered);
+}
+
+placeMapPanel(mobileMapQuery.matches);
+mobileMapQuery.addEventListener("change", (event) => placeMapPanel(event.matches));
+
+function openMap() {
+  mapPanel.classList.add("expanded");
+  mapBackdrop.classList.add("open");
+  renderMap(lastRoomsRendered, lastWallsRendered);
+}
+
+function closeMap() {
+  mapPanel.classList.remove("expanded");
+  mapBackdrop.classList.remove("open");
+  renderMap(lastRoomsRendered, lastWallsRendered);
+}
+
+mapStrip.addEventListener("click", () => {
+  if (!mapPanel.classList.contains("expanded")) openMap();
+});
+mapClose.addEventListener("click", (event) => {
+  event.stopPropagation();
+  closeMap();
+});
+mapBackdrop.addEventListener("click", closeMap);
 sidebarBackdrop.addEventListener("click", closeSidebar);
 
 function connect() {
