@@ -1,9 +1,23 @@
 from collections import deque
 
-from text_dungeon.balance import MAX_DUNGEON_LEVEL
+from text_dungeon.balance import (
+    BOSS_ATTACK_GROWTH_PER_LEVEL,
+    BOSS_ATTACK_RANGE,
+    BOSS_GOLD_GROWTH_PER_LEVEL,
+    BOSS_HP_GROWTH_PER_LEVEL,
+    BOSS_HP_RANGE,
+    BOSS_XP_GROWTH_PER_LEVEL,
+    MAX_DUNGEON_LEVEL,
+    MONSTER_ATTACK_GROWTH_PER_LEVEL,
+    MONSTER_GOLD_GROWTH_PER_LEVEL,
+    MONSTER_HP_GROWTH_PER_LEVEL,
+    MONSTER_XP_GROWTH_PER_LEVEL,
+    SUPER_BOSS_ATTACK_RANGE,
+    SUPER_BOSS_HP_RANGE,
+)
 from text_dungeon.directions import DIRECTION_DELTAS, OPPOSITE_DIRECTION
 from text_dungeon.minimap import compute_coords
-from text_dungeon.templates import BOSS, ITEM_TEMPLATES, SUPER_BOSS
+from text_dungeon.templates import BOSS, ITEM_TEMPLATES, MONSTER_TEMPLATES, SUPER_BOSS
 from text_dungeon.world import generate_dungeon, is_final_dungeon, room_count_range
 
 
@@ -164,3 +178,83 @@ def test_generate_dungeon_never_places_unconnected_rooms_adjacent():
                 neighbor_id = room_at_coord.get((x + dx, y + dy))
                 if neighbor_id is not None:
                     assert room.exits.get(direction) == neighbor_id
+
+
+def _non_boss_monsters(rooms):
+    boss_names = {BOSS.monster_name, SUPER_BOSS.monster_name}
+    return [
+        room.monster
+        for room in rooms.values()
+        if room.monster is not None and room.monster.name not in boss_names
+    ]
+
+
+def test_generate_dungeon_monster_stats_grow_with_dungeon_level():
+    templates_by_name = {t.name: t for t in MONSTER_TEMPLATES}
+    for dungeon_level in (1, 3, 7):
+        growth = dungeon_level - 1
+        for seed in range(10):
+            rooms = generate_dungeon(
+                seed=seed, min_rooms=18, max_rooms=22, dungeon_level=dungeon_level
+            )
+            for monster in _non_boss_monsters(rooms):
+                template = templates_by_name[monster.name]
+                assert monster.attack == template.attack + MONSTER_ATTACK_GROWTH_PER_LEVEL * growth
+                assert monster.xp == template.xp + MONSTER_XP_GROWTH_PER_LEVEL * growth
+                assert monster.gold == template.gold + MONSTER_GOLD_GROWTH_PER_LEVEL * growth
+                min_hp = template.min_hp + MONSTER_HP_GROWTH_PER_LEVEL * growth
+                max_hp = template.max_hp + MONSTER_HP_GROWTH_PER_LEVEL * growth
+                assert min_hp <= monster.hp <= max_hp
+
+
+def test_generate_dungeon_regular_boss_stats_grow_with_dungeon_level():
+    for dungeon_level in (1, 3, 6):
+        growth = dungeon_level - 1
+        min_hp = BOSS_HP_RANGE[0] + BOSS_HP_GROWTH_PER_LEVEL * growth
+        max_hp = BOSS_HP_RANGE[1] + BOSS_HP_GROWTH_PER_LEVEL * growth
+        min_attack = BOSS_ATTACK_RANGE[0] + BOSS_ATTACK_GROWTH_PER_LEVEL * growth
+        max_attack = BOSS_ATTACK_RANGE[1] + BOSS_ATTACK_GROWTH_PER_LEVEL * growth
+        for seed in range(10):
+            rooms = generate_dungeon(seed=seed, dungeon_level=dungeon_level)
+            boss = _boss_monster_room(rooms).monster
+            assert min_hp <= boss.hp <= max_hp
+            assert min_attack <= boss.attack <= max_attack
+            assert boss.xp == BOSS.xp + BOSS_XP_GROWTH_PER_LEVEL * growth
+            assert boss.gold == BOSS.gold + BOSS_GOLD_GROWTH_PER_LEVEL * growth
+
+
+def test_generate_dungeon_super_boss_stats_grow_with_dungeon_level():
+    growth = MAX_DUNGEON_LEVEL - 1
+    min_hp = SUPER_BOSS_HP_RANGE[0] + BOSS_HP_GROWTH_PER_LEVEL * growth
+    max_hp = SUPER_BOSS_HP_RANGE[1] + BOSS_HP_GROWTH_PER_LEVEL * growth
+    min_attack = SUPER_BOSS_ATTACK_RANGE[0] + BOSS_ATTACK_GROWTH_PER_LEVEL * growth
+    max_attack = SUPER_BOSS_ATTACK_RANGE[1] + BOSS_ATTACK_GROWTH_PER_LEVEL * growth
+    for seed in range(10):
+        rooms = generate_dungeon(seed=seed, final_boss=True, dungeon_level=MAX_DUNGEON_LEVEL)
+        boss = _boss_monster_room(rooms).monster
+        assert min_hp <= boss.hp <= max_hp
+        assert min_attack <= boss.attack <= max_attack
+        assert boss.xp == SUPER_BOSS.xp + BOSS_XP_GROWTH_PER_LEVEL * growth
+        assert boss.gold == SUPER_BOSS.gold + BOSS_GOLD_GROWTH_PER_LEVEL * growth
+
+
+def test_generate_dungeon_gates_tougher_monsters_by_dungeon_level():
+    late_templates = [t for t in MONSTER_TEMPLATES if t.min_dungeon_level > 1]
+    assert late_templates  # sanity: new floor-gated templates exist
+
+    for template in late_templates:
+        below_gate = template.min_dungeon_level - 1
+        for seed in range(30):
+            rooms = generate_dungeon(
+                seed=seed, min_rooms=18, max_rooms=22, dungeon_level=below_gate
+            )
+            names = {room.monster.name for room in rooms.values() if room.monster is not None}
+            assert template.name not in names
+
+    all_names = set()
+    for seed in range(60):
+        rooms = generate_dungeon(
+            seed=seed, min_rooms=18, max_rooms=22, dungeon_level=MAX_DUNGEON_LEVEL
+        )
+        all_names.update(monster.name for monster in _non_boss_monsters(rooms))
+    assert all_names == {t.name for t in MONSTER_TEMPLATES}

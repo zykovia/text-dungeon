@@ -4,11 +4,19 @@ from collections import deque
 from .balance import (
     BASE_MAX_ROOMS,
     BASE_MIN_ROOMS,
+    BOSS_ATTACK_GROWTH_PER_LEVEL,
     BOSS_ATTACK_RANGE,
+    BOSS_GOLD_GROWTH_PER_LEVEL,
+    BOSS_HP_GROWTH_PER_LEVEL,
     BOSS_HP_RANGE,
+    BOSS_XP_GROWTH_PER_LEVEL,
     ITEM_SPAWN_CHANCE,
     MAX_DUNGEON_LEVEL,
+    MONSTER_ATTACK_GROWTH_PER_LEVEL,
+    MONSTER_GOLD_GROWTH_PER_LEVEL,
+    MONSTER_HP_GROWTH_PER_LEVEL,
     MONSTER_SPAWN_CHANCE,
+    MONSTER_XP_GROWTH_PER_LEVEL,
     ROOMS_GROWTH_PER_DUNGEON_LEVEL,
     SUPER_BOSS_ATTACK_RANGE,
     SUPER_BOSS_HP_RANGE,
@@ -20,12 +28,12 @@ from .templates import (
     BOSS,
     ITEM_TEMPLATES,
     MAX_ITEM_TIER,
-    MONSTER_TEMPLATES,
     POTION_TEMPLATES,
     ROOM_TEMPLATES,
     SUPER_BOSS,
     WIN_ITEM_NAME,
     item_template_for,
+    monster_templates_for_level,
 )
 
 ENTRANCE_NAME = "Dungeon Entrance"
@@ -42,6 +50,17 @@ def room_count_range(dungeon_level: int) -> tuple[int, int]:
 
 def is_final_dungeon(dungeon_level: int) -> bool:
     return dungeon_level >= MAX_DUNGEON_LEVEL
+
+
+def _level_scaled(base: int, growth_per_level: int, dungeon_level: int) -> int:
+    """A stat grown linearly with dungeon_level: floor 1 gives back `base` unchanged."""
+    return base + growth_per_level * (dungeon_level - 1)
+
+
+def _level_scaled_range(
+    low_high: tuple[int, int], growth_per_level: int, dungeon_level: int
+) -> tuple[int, int]:
+    return tuple(_level_scaled(bound, growth_per_level, dungeon_level) for bound in low_high)
 
 
 def _has_foreign_neighbor(
@@ -100,6 +119,7 @@ def generate_dungeon(
     player_class: str | None = None,
     upgrade_slot: str | None = None,
     upgrade_tier: int | None = None,
+    dungeon_level: int = 1,
 ) -> dict[str, Room]:
     """Procedurally build a new dungeon as a self-avoiding random tree on a grid.
 
@@ -115,6 +135,8 @@ def generate_dungeon(
     rooms get a random scattering of monsters and items: with a player_class
     given, item spawns favor that class's next weapon/off-hand upgrade for
     whichever slot (upgrade_slot, at upgrade_tier) is due this dungeon.
+    dungeon_level scales monster/boss HP, attack, and rewards upward, and
+    unlocks tougher monster templates gated to later floors.
     """
     rng = random.Random(seed)
     num_rooms = rng.randint(min_rooms, max_rooms)
@@ -195,11 +217,17 @@ def generate_dungeon(
         boss_room.description = SUPER_BOSS.room_description
         boss_room.monster = Monster(
             SUPER_BOSS.monster_name,
-            hp=rng.randint(*SUPER_BOSS_HP_RANGE),
-            attack=rng.randint(*SUPER_BOSS_ATTACK_RANGE),
+            hp=rng.randint(
+                *_level_scaled_range(SUPER_BOSS_HP_RANGE, BOSS_HP_GROWTH_PER_LEVEL, dungeon_level)
+            ),
+            attack=rng.randint(
+                *_level_scaled_range(
+                    SUPER_BOSS_ATTACK_RANGE, BOSS_ATTACK_GROWTH_PER_LEVEL, dungeon_level
+                )
+            ),
             description=SUPER_BOSS.monster_description,
-            xp=SUPER_BOSS.xp,
-            gold=SUPER_BOSS.gold,
+            xp=_level_scaled(SUPER_BOSS.xp, BOSS_XP_GROWTH_PER_LEVEL, dungeon_level),
+            gold=_level_scaled(SUPER_BOSS.gold, BOSS_GOLD_GROWTH_PER_LEVEL, dungeon_level),
         )
         crown_description = SUPER_BOSS.crown_description
         vault_name = SUPER_BOSS.vault_room_name
@@ -209,11 +237,17 @@ def generate_dungeon(
         boss_room.description = BOSS.room_description
         boss_room.monster = Monster(
             BOSS.monster_name,
-            hp=rng.randint(*BOSS_HP_RANGE),
-            attack=rng.randint(*BOSS_ATTACK_RANGE),
+            hp=rng.randint(
+                *_level_scaled_range(BOSS_HP_RANGE, BOSS_HP_GROWTH_PER_LEVEL, dungeon_level)
+            ),
+            attack=rng.randint(
+                *_level_scaled_range(
+                    BOSS_ATTACK_RANGE, BOSS_ATTACK_GROWTH_PER_LEVEL, dungeon_level
+                )
+            ),
             description=BOSS.monster_description,
-            xp=BOSS.xp,
-            gold=BOSS.gold,
+            xp=_level_scaled(BOSS.xp, BOSS_XP_GROWTH_PER_LEVEL, dungeon_level),
+            gold=_level_scaled(BOSS.gold, BOSS_GOLD_GROWTH_PER_LEVEL, dungeon_level),
         )
         vault_name = BOSS.vault_room_name
         vault_description = BOSS.vault_room_description
@@ -244,20 +278,32 @@ def generate_dungeon(
         else:
             boss_room.auto_advance = True
 
+    available_monster_templates = monster_templates_for_level(dungeon_level)
     other_ids = [
         room_id for room_id in rooms if room_id not in ("entrance", boss_id, vault_id)
     ]
     for room_id in other_ids:
         room = rooms[room_id]
         if rng.random() < MONSTER_SPAWN_CHANCE:
-            monster_template = rng.choice(MONSTER_TEMPLATES)
+            monster_template = rng.choice(available_monster_templates)
+            min_hp, max_hp = _level_scaled_range(
+                (monster_template.min_hp, monster_template.max_hp),
+                MONSTER_HP_GROWTH_PER_LEVEL,
+                dungeon_level,
+            )
             room.monster = Monster(
                 monster_template.name,
-                hp=rng.randint(monster_template.min_hp, monster_template.max_hp),
-                attack=monster_template.attack,
+                hp=rng.randint(min_hp, max_hp),
+                attack=_level_scaled(
+                    monster_template.attack, MONSTER_ATTACK_GROWTH_PER_LEVEL, dungeon_level
+                ),
                 description=monster_template.description,
-                xp=monster_template.xp,
-                gold=monster_template.gold,
+                xp=_level_scaled(
+                    monster_template.xp, MONSTER_XP_GROWTH_PER_LEVEL, dungeon_level
+                ),
+                gold=_level_scaled(
+                    monster_template.gold, MONSTER_GOLD_GROWTH_PER_LEVEL, dungeon_level
+                ),
             )
         if rng.random() < ITEM_SPAWN_CHANCE:
             item_template = _pick_item_template(rng, player_class, upgrade_slot, upgrade_tier)
