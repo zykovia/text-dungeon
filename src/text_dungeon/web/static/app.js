@@ -484,15 +484,38 @@ function connect() {
     socket.close();
   });
 
+  function sendCommand(command) {
+    if (!command || socket.readyState !== WebSocket.OPEN) return false;
+    appendLine(`> ${command}`, "echo");
+    socket.send(command);
+    return true;
+  }
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const command = input.value.trim();
-    if (!command || socket.readyState !== WebSocket.OPEN) return;
-    appendLine(`> ${command}`, "echo");
-    socket.send(command);
+    if (!sendCommand(command)) return;
     input.value = "";
     input.focus();
     closeSidebar();
+  });
+
+  const ARROW_KEY_DIRECTIONS = {
+    ArrowUp: "n",
+    ArrowDown: "s",
+    ArrowLeft: "w",
+    ArrowRight: "e",
+  };
+
+  document.addEventListener("keydown", (event) => {
+    if (input.disabled) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    const direction = ARROW_KEY_DIRECTIONS[event.code];
+    if (!direction) return;
+
+    event.preventDefault();
+    sendCommand(direction);
   });
 }
 
