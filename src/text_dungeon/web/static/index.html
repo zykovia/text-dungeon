@@ -33,7 +33,10 @@
         </div>
       </div>
       <div class="panel" id="map-panel">
-        <h3>Map</h3>
+        <div id="map-panel-header">
+          <h3>Map</h3>
+          <button id="map-close" type="button" aria-label="Close map">&times;</button>
+        </div>
         <div id="map-canvas-wrap">
           <canvas id="map-canvas"></canvas>
           <p id="map-empty-message">You haven't explored anywhere yet.</p>
@@ -53,6 +56,7 @@
       </div>
     </aside>
     <div id="sidebar-backdrop"></div>
+    <div id="map-backdrop"></div>
     <div id="world-select" class="hidden" aria-label="Choose a world">
       <div class="panel" id="world-select-panel">
         <h2>Choose a world</h2>
@@ -87,6 +91,7 @@
         <button id="sidebar-toggle" type="button" aria-label="Toggle player status">&#9776;</button>
         <span id="titlebar-text">TEXT DUNGEON</span>
       </div>
+      <div id="map-strip" aria-label="Map, tap to expand"></div>
       <div id="output" role="log" aria-live="polite"></div>
       <form id="input-line">
         <span id="prompt">&gt;</span>
