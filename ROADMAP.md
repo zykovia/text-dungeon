@@ -178,8 +178,18 @@ Not yet committed to, but worth keeping in mind as the above lands:
 - A light narrative layer: authored per-world flavor text, static NPC
   dialogue, and a simple main quest thread, replacing today's generic
   procedural room text. Full write-up in `STORY-AND-WORLD-PLAN.md`.
+- An overworld: a real, walkable, explorable space between dungeons (its
+  own terrain, field encounters, a town tile) that the player traverses to
+  reach each dungeon's entrance, replacing today's instant `descend` warp.
+  Shared/multiplayer like dungeons already are; entrances stay walkable
+  once unlocked, so backtracking to an earlier dungeon is possible. Full
+  write-up in `OVERWORLD-PLAN.md`.
 
-Recommended order if/when these three get picked up: 2D-GRAPHICS-PLAN.md
+Recommended order if/when these four get picked up: 2D-GRAPHICS-PLAN.md
 Phase 5 (small, already scoped) first, then STORY-AND-WORLD-PLAN.md
-(highest narrative payoff for the effort), then FIRST-PERSON-PLAN.md
-(largest lift, least essential to "feels like a story-driven adventure").
+(highest narrative payoff for the effort), then OVERWORLD-PLAN.md (a
+substantial lift in its own right - new generation system, new assets -
+that gives the existing linear dungeon sequence a physical space to walk
+through, and leans on STORY-AND-WORLD's per-world flavor work), then
+FIRST-PERSON-PLAN.md (the largest lift of the four, least essential to
+"feels like a story-driven adventure").
