@@ -6,14 +6,24 @@ import os
 from pathlib import Path
 
 from .balance import MAX_DUNGEON_LEVEL
-from .models import Item, Monster, Player, Room
+from .models import (
+    DungeonEntranceFeature,
+    Item,
+    Monster,
+    OverworldFeature,
+    OverworldMap,
+    OverworldTile,
+    Player,
+    Room,
+    TownFeature,
+)
 from .world_state import World
 
 # Bump this whenever a save produced by an older version of the game could crash
 # or misbehave on load (e.g. a Player/Room field is added, renamed, or removed,
 # or dungeon generation changes in a way old saves shouldn't carry forward).
 # Saves tagged with a different version are discarded instead of being loaded.
-SAVE_VERSION = 11
+SAVE_VERSION = 12
 
 
 def default_save_dir() -> Path:
@@ -50,6 +60,70 @@ def _rooms_from_state(rooms_data: dict) -> dict[str, Room]:
     return rooms
 
 
+def _feature_to_state(feature: OverworldFeature | None) -> dict | None:
+    if feature is None:
+        return None
+    if isinstance(feature, DungeonEntranceFeature):
+        return {"type": "dungeon_entrance", "dungeon_level": feature.dungeon_level}
+    if isinstance(feature, TownFeature):
+        return {"type": "town", "name": feature.name}
+    raise ValueError(f"Unknown overworld feature type: {type(feature)!r}")
+
+
+def _feature_from_state(data: dict | None) -> OverworldFeature | None:
+    if data is None:
+        return None
+    kind = data["type"]
+    if kind == "dungeon_entrance":
+        return DungeonEntranceFeature(dungeon_level=data["dungeon_level"])
+    if kind == "town":
+        return TownFeature(name=data["name"])
+    raise ValueError(f"Unknown overworld feature type: {kind!r}")
+
+
+def _overworld_to_state(overworld: OverworldMap | None) -> dict | None:
+    if overworld is None:
+        return None
+    return {
+        "tiles": {
+            f"{x},{y}": {
+                "x": tile.x,
+                "y": tile.y,
+                "terrain": tile.terrain,
+                "walkable": tile.walkable,
+                "feature": _feature_to_state(tile.feature),
+                "monster": dataclasses.asdict(tile.monster) if tile.monster is not None else None,
+            }
+            for (x, y), tile in overworld.tiles.items()
+        },
+        "entrance_coords": {
+            str(level): list(coord) for level, coord in overworld.entrance_coords.items()
+        },
+        "spawn": list(overworld.spawn),
+    }
+
+
+def _overworld_from_state(data: dict | None) -> OverworldMap | None:
+    if data is None:
+        return None
+    tiles: dict[tuple[int, int], OverworldTile] = {}
+    for key, tile_data in data["tiles"].items():
+        x_str, y_str = key.split(",")
+        tiles[(int(x_str), int(y_str))] = OverworldTile(
+            x=tile_data["x"],
+            y=tile_data["y"],
+            terrain=tile_data["terrain"],
+            walkable=tile_data["walkable"],
+            feature=_feature_from_state(tile_data["feature"]),
+            monster=Monster(**tile_data["monster"]) if tile_data["monster"] is not None else None,
+        )
+    entrance_coords = {
+        int(level): tuple(coord) for level, coord in data["entrance_coords"].items()
+    }
+    spawn = tuple(data["spawn"])
+    return OverworldMap(tiles=tiles, entrance_coords=entrance_coords, spawn=spawn)
+
+
 def save_world(world_id: str, world: World, save_dir: Path | None = None) -> None:
     path = _world_path(world_id, save_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -59,6 +133,7 @@ def save_world(world_id: str, world: World, save_dir: Path | None = None) -> Non
             str(level): {room_id: dataclasses.asdict(room) for room_id, room in rooms.items()}
             for level, rooms in world.levels.items()
         },
+        "overworld": _overworld_to_state(world.overworld),
     }
     path.write_text(json.dumps(state))
 
@@ -73,7 +148,8 @@ def load_world(world_id: str, save_dir: Path | None = None) -> World | None:
         int(level_str): _rooms_from_state(rooms_data)
         for level_str, rooms_data in state["levels"].items()
     }
-    return World(levels=levels)
+    overworld = _overworld_from_state(state["overworld"])
+    return World(levels=levels, overworld=overworld)
 
 
 def save_player(
@@ -90,6 +166,7 @@ def save_player(
             "purchased_upgrade_slots_this_level": sorted(
                 player.purchased_upgrade_slots_this_level
             ),
+            "unlocked_dungeon_levels": sorted(player.unlocked_dungeon_levels),
         },
         "running": running,
     }
@@ -117,6 +194,7 @@ def load_player(
     player_data["purchased_upgrade_slots_this_level"] = set(
         player_data["purchased_upgrade_slots_this_level"]
     )
+    player_data["unlocked_dungeon_levels"] = set(player_data["unlocked_dungeon_levels"])
     return Player(**player_data), state["running"]
 
 

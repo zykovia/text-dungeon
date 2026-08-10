@@ -30,6 +30,14 @@ class Player:
     dungeon_history_start: int = 0
     next_upgrade_slot: str = "main_hand"
     purchased_upgrade_slots_this_level: set[str] = field(default_factory=set)
+    # Where the player currently is: inside a dungeon room, or out on the
+    # overworld between them. Defaults to "dungeon" so existing saves/tests
+    # keep behaving exactly as before until something actually moves a
+    # player onto the overworld.
+    location: str = "dungeon"
+    overworld_x: int = 0
+    overworld_y: int = 0
+    unlocked_dungeon_levels: set[int] = field(default_factory=lambda: {1})
 
     @property
     def alive(self) -> bool:

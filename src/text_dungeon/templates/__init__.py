@@ -10,7 +10,7 @@ from .items import (
 from .monsters import MONSTER_TEMPLATES, MonsterTemplate, monster_templates_for_level
 from .rooms import ROOM_TEMPLATES, RoomTemplate
 from .skills import SKILL_TEMPLATES, SkillTemplate, skill_template_for
-from .worlds import WORLD_TEMPLATES, WorldTemplate, world_template_for
+from .worlds import WORLD_TEMPLATES, OverworldBiome, WorldTemplate, world_template_for
 
 __all__ = [
     "BOSS",
@@ -22,6 +22,7 @@ __all__ = [
     "MAX_ITEM_TIER",
     "MONSTER_TEMPLATES",
     "MonsterTemplate",
+    "OverworldBiome",
     "POTION_TEMPLATES",
     "ROOM_TEMPLATES",
     "RoomTemplate",

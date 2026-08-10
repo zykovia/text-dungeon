@@ -2,7 +2,7 @@ import json
 
 from text_dungeon.character import create_player
 from text_dungeon.game import Game
-from text_dungeon.models import Item
+from text_dungeon.models import Item, Monster
 from text_dungeon.persistence import (
     SAVE_VERSION,
     delete_save,
@@ -12,6 +12,7 @@ from text_dungeon.persistence import (
     save_player,
     save_world,
 )
+from text_dungeon.templates import world_template_for
 from text_dungeon.world_state import World
 
 WORLD_ID = "test-world"
@@ -246,6 +247,52 @@ def test_load_summary_reports_the_expected_fields(tmp_path):
     assert summary["max_dungeon_level"] == 7
     # rusty sword + wooden shield (equipped) + bandage (inventory)
     assert summary["item_count"] == 3
+
+
+def test_save_and_load_player_round_trips_overworld_position_and_unlocks(tmp_path):
+    game = Game(seed=1)
+    game.player.location = "overworld"
+    game.player.overworld_x = 4
+    game.player.overworld_y = -3
+    game.player.unlocked_dungeon_levels = {1, 2, 3}
+
+    save_player(WORLD_ID, "player-10", game.player, True, save_dir=tmp_path)
+    restored, _ = load_player(WORLD_ID, "player-10", save_dir=tmp_path)
+
+    assert restored.location == "overworld"
+    assert restored.overworld_x == 4
+    assert restored.overworld_y == -3
+    assert restored.unlocked_dungeon_levels == {1, 2, 3}
+
+
+def test_save_and_load_world_round_trips_overworld_tiles_features_and_monsters(tmp_path):
+    world = World()
+    biome = world_template_for("sunken-crypt").biome
+    overworld = world.get_overworld(biome=biome, seed=3)
+    entrance_coord = overworld.entrance_coords[1]
+    monster_coord = next(coord for coord in overworld.tiles if overworld.tiles[coord].walkable)
+    overworld.tiles[monster_coord].monster = Monster("giant rat", hp=6, attack=1)
+
+    save_world(WORLD_ID, world, save_dir=tmp_path)
+    restored = load_world(WORLD_ID, save_dir=tmp_path)
+
+    assert restored.overworld is not None
+    assert restored.overworld.spawn == overworld.spawn
+    assert restored.overworld.entrance_coords == overworld.entrance_coords
+    restored_entrance_tile = restored.overworld.tiles[entrance_coord]
+    assert restored_entrance_tile.feature.dungeon_level == 1
+    restored_monster_tile = restored.overworld.tiles[monster_coord]
+    assert restored_monster_tile.monster.name == "giant rat"
+    assert restored_monster_tile.monster.hp == 6
+
+
+def test_load_world_with_no_overworld_generated_yet_round_trips_none(tmp_path):
+    game = Game(seed=1)
+
+    save_world(WORLD_ID, game.world, save_dir=tmp_path)
+    restored = load_world(WORLD_ID, save_dir=tmp_path)
+
+    assert restored.overworld is None
 
 
 def test_same_player_id_in_different_worlds_is_independent(tmp_path):

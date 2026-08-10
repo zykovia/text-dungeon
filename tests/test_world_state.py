@@ -1,4 +1,12 @@
+from text_dungeon.templates import OverworldBiome
 from text_dungeon.world_state import World
+
+BIOME = OverworldBiome(
+    walkable_terrain=("grass", "path"),
+    impassable_terrain=("water", "mountain"),
+    ambient_monsters=("giant rat",),
+    entrance_spacing=3,
+)
 
 
 def _rooms(world, level, seed=1, player_class=None):
@@ -46,3 +54,32 @@ def test_level_rooms_is_deterministic_for_a_given_seed():
     for room_id in rooms_a:
         assert rooms_a[room_id].name == rooms_b[room_id].name
         assert rooms_a[room_id].exits == rooms_b[room_id].exits
+
+
+def test_get_overworld_generates_once_and_caches():
+    world = World()
+
+    first = world.get_overworld(biome=BIOME, seed=1)
+    second = world.get_overworld(biome=BIOME, seed=1)
+
+    assert first is second
+
+
+def test_get_overworld_ignores_new_seed_once_it_already_exists():
+    world = World()
+
+    first = world.get_overworld(biome=BIOME, seed=1)
+    second = world.get_overworld(biome=BIOME, seed=2)
+
+    assert first is second
+
+
+def test_get_overworld_is_deterministic_for_a_given_seed():
+    world_a = World()
+    world_b = World()
+
+    overworld_a = world_a.get_overworld(biome=BIOME, seed=42)
+    overworld_b = world_b.get_overworld(biome=BIOME, seed=42)
+
+    assert overworld_a.entrance_coords == overworld_b.entrance_coords
+    assert set(overworld_a.tiles) == set(overworld_b.tiles)
